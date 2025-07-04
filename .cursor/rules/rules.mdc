@@ -1,0 +1,34 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+# AI-GIFT 项目开发规则
+
+## 核心原则
+- 项目开发时一定不要给开发过的内容进行测试
+- 始终使用中文进行交流和注释
+
+## 技术栈
+- Vue 3 + TypeScript + Vite
+- TailwindCSS + Iconify + PNPM
+- Dify API 集成
+
+## 关键文件结构
+- [src/App.vue](mdc:src/App.vue) - 主应用组件
+- [src/composables/useChat.ts](mdc:src/composables/useChat.ts) - 聊天逻辑核心
+- [src/components/MessageList.vue](mdc:src/components/MessageList.vue) - 消息列表组件
+- [src/components/ChatInput.vue](mdc:src/components/ChatInput.vue) - 聊天输入组件
+- [src/types/chat.ts](mdc:src/types/chat.ts) - 类型定义
+
+## 开发要点
+1. **响应式更新**：使用深拷贝机制确保Vue响应式系统正确检测变化
+2. **流式传输**：使用Fetch API + ReadableStream处理Dify流式响应
+3. **文件上传**：集成Dify文件上传API，支持图片格式
+4. **自动滚动**：智能滚动策略，流式更新时平滑体验
+5. **会话管理**：使用临时ID处理新会话，正确同步服务器ID
+
+## 重要模式
+- 临时会话ID：`local-${timestamp}-${random}`
+- 深拷贝更新：`conversations.value.map()` 创建新对象引用
+- 流式处理：直接修改内容而非频繁创建新对象
