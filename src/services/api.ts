@@ -14,6 +14,33 @@ export interface ContentApiOptions {
   language?: string;
 }
 
+export interface APIKeyResponse {
+  id: number;
+  website_id: number;
+  website: {
+    id: number;
+    name: string;
+    domain: string;
+    description: string;
+    status: string;
+    is_active: boolean;
+    created_at: string;
+    updated_at: string;
+  };
+  name: string;
+  provider: string;
+  api_key: string;
+  description: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface APIKeyListResponse {
+  api_keys: APIKeyResponse[];
+  total: number;
+}
+
 class ContentApi {
   private baseUrl: string;
 
@@ -41,6 +68,23 @@ class ContentApi {
 
     if (!response.ok) {
       throw new Error(`获取文案失败: ${response.status} ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  async getAPIKeys(): Promise<APIKeyListResponse> {
+    const url = new URL('/api/api-keys', this.baseUrl);
+    
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`获取API密钥失败: ${response.status} ${response.statusText}`);
     }
 
     return response.json();

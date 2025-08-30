@@ -1,7 +1,8 @@
 import { ref, computed } from 'vue';
-import { contentApi, type ContentResponse } from '@/services/api';
+import { contentApi, type ContentResponse, type APIKeyResponse } from '@/services/api';
 
 const contentList = ref<ContentResponse[]>([]);
+const apiKeys = ref<APIKeyResponse[]>([]);
 const isLoading = ref(false);
 const error = ref<string | null>(null);
 
@@ -47,14 +48,37 @@ export function useContent() {
     return !!contentMap.value[key];
   };
 
+  // 获取API密钥列表
+  const loadAPIKeys = async () => {
+    try {
+      const response = await contentApi.getAPIKeys();
+      apiKeys.value = response.api_keys;
+      console.log('✅ API密钥列表加载完成:', response.api_keys);
+    } catch (err) {
+      console.error('❌ 获取API密钥失败:', err);
+      error.value = err instanceof Error ? err.message : '获取API密钥失败';
+    }
+  };
+
+  // 获取活跃的Dify API密钥
+  const getDifyAPIKey = (): string | null => {
+    const difyKey = apiKeys.value.find(key => 
+      key.provider === 'dify' && key.is_active
+    );
+    return difyKey?.api_key || null;
+  };
+
   return {
     contentList,
     contentMap,
+    apiKeys,
     isLoading,
     error,
     loadAllContent,
     getContent,
     getContentByCategory,
-    hasContent
+    hasContent,
+    loadAPIKeys,
+    getDifyAPIKey
   };
 } 

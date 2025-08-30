@@ -157,7 +157,8 @@ const {
 
 const {
   loadAllContent,
-  getContent
+  getContent,
+  loadAPIKeys
 } = useContent();
 
 // 开发环境下将调试函数暴露到全局
@@ -195,13 +196,14 @@ const sendMessage = (content: string, files?: File[]) => {
 // 应用启动时自动加载历史记录和文案数据
 onMounted(async () => {
   try {
-    console.log('🔄 自动加载历史记录和文案数据...');
-    // 并行加载历史记录和文案数据
+    console.log('🔄 自动加载历史记录、文案数据和API密钥...');
+    // 并行加载历史记录、文案数据和API密钥
     await Promise.all([
       loadConversations(20), // 加载最近20条记录
-      loadAllContent() // 加载文案数据
+      loadAllContent(), // 加载文案数据
+      loadAPIKeys() // 加载API密钥
     ]);
-    console.log('✅ 历史记录和文案数据加载完成');
+    console.log('✅ 历史记录、文案数据和API密钥加载完成');
   } catch (error) {
     console.error('❌ 加载数据失败:', error);
   }

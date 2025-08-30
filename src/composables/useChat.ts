@@ -5,7 +5,6 @@ import { useContent } from './useContent';
 
 // Dify API Configuration
 const DIFY_BASE_URL = 'https://api.dify.ai/v1';
-const DIFY_API_KEY = import.meta.env.VITE_DIFY_API_KEY || 'app-s2ZCd9lb8Y5ZIUBrWfVx3Kxb';
 
 interface DifyFileUploadResponse {
   id: string;
@@ -46,7 +45,17 @@ export function useChat() {
   // 流式传输控制
   const activeStreams = new Map<string, AbortController>(); // 记录活跃的流式请求
 
-  const { getContent } = useContent();
+  const { getContent, getDifyAPIKey } = useContent();
+
+  // 获取API密钥
+  const getAPIKey = (): string => {
+    return getDifyAPIKey() || import.meta.env.VITE_DIFY_API_KEY;
+  };
+
+  // 按更新时间对会话列表进行排序（最新的在前面）
+  const sortConversationsByUpdatedTime = () => {
+    conversations.value.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  };
 
   const availableModels = computed((): AIModel[] => [
     {
@@ -128,7 +137,7 @@ export function useChat() {
       const response = await fetch(`${DIFY_BASE_URL}/conversations?user=${encodeURIComponent(user)}&limit=${limit}&sort_by=-updated_at`, {
         method: 'GET',
         headers: {
-          'Authorization': `Bearer ${DIFY_API_KEY}`,
+          'Authorization': `Bearer ${getAPIKey()}`,
           'Content-Type': 'application/json',
         },
       });
@@ -184,7 +193,7 @@ export function useChat() {
       const response = await fetch(`${DIFY_BASE_URL}/messages?conversation_id=${conversationId}&user=${encodeURIComponent(user)}&limit=50`, {
         method: 'GET',
         headers: {
-          'Authorization': `Bearer ${DIFY_API_KEY}`,
+          'Authorization': `Bearer ${getAPIKey()}`,
           'Content-Type': 'application/json',
         },
       });
@@ -286,7 +295,7 @@ export function useChat() {
       const response = await fetch(`${DIFY_BASE_URL}/files/upload`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${DIFY_API_KEY}`,
+          'Authorization': `Bearer ${getAPIKey()}`,
         },
         body: formData,
       });
@@ -399,7 +408,7 @@ export function useChat() {
       const response = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${DIFY_API_KEY}`,
+          'Authorization': `Bearer ${getAPIKey()}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(requestBody),
@@ -566,6 +575,9 @@ export function useChat() {
     conversations.value.unshift(newConversation);
     currentConversationId.value = tempId;
     
+    // 确保会话列表按更新时间排序
+    sortConversationsByUpdatedTime();
+    
     console.log('✨ 创建新会话，临时ID:', tempId);
   };
 
@@ -587,7 +599,7 @@ export function useChat() {
         const response = await fetch(`${DIFY_BASE_URL}/conversations/${conversationId}`, {
           method: 'DELETE',
           headers: {
-            'Authorization': `Bearer ${DIFY_API_KEY}`,
+            'Authorization': `Bearer ${getAPIKey()}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
@@ -665,6 +677,9 @@ export function useChat() {
     conversation.messages.push(message);
     conversation.updatedAt = new Date();
     
+    // 重新排序会话列表，确保最新更新的会话在最前面
+    sortConversationsByUpdatedTime();
+    
     return message;
   };
 
@@ -696,6 +711,9 @@ export function useChat() {
         // Add streaming response message
         const responseMessage = addMessage('🤖 正在思考...', 'assistant');
         if (!responseMessage) return;
+        
+        // 记录流式响应的累积内容，用于更精确的重复检测
+        let accumulatedContent = '';
 
         // Send chat message with streaming
         await sendChatMessage(
@@ -710,15 +728,27 @@ export function useChat() {
               isThinking: responseMessage.content === '🤖 正在思考...'
             });
             
-            // 直接修改消息内容
+            // 更智能的流式内容处理
             if (responseMessage.content === '🤖 正在思考...') {
-              // 如果是思考状态，替换为第一个流式内容
+              // 如果是思考状态，初始化累积内容
+              accumulatedContent = streamContent;
               responseMessage.content = streamContent;
               responseMessage.isTyping = false;
-              console.log('💫 替换思考状态为流式内容');
+              console.log('💫 初始化流式内容');
             } else {
-              // 否则追加内容
-              responseMessage.content += streamContent;
+          
+              // 如果新内容不会导致重复，则追加
+              if (!accumulatedContent.endsWith(streamContent) && 
+                  !accumulatedContent.includes(streamContent)) {
+                accumulatedContent += streamContent;
+                responseMessage.content = accumulatedContent;
+                console.log('✅ 追加新的流式内容');
+              } else {
+                console.log('⚠️ 检测到重复内容，跳过追加:', {
+                  newContent: streamContent.slice(0, 20) + '...',
+                  alreadyExists: accumulatedContent.includes(streamContent)
+                });
+              }
             }
             
             // 强制触发响应式更新 - 使用深拷贝确保Vue检测到变化
@@ -744,6 +774,9 @@ export function useChat() {
             
             conversations.value = updatedConversations;
             
+            // 重新排序会话列表，确保最新更新的会话在最前面
+            sortConversationsByUpdatedTime();
+            
             console.log('🔄 流式更新完成:', {
               totalLength: responseMessage.content.length,
               isTyping: responseMessage.isTyping,
@@ -754,7 +787,8 @@ export function useChat() {
             console.error('❌ Dify Chat错误:', error);
             
             // 直接更新消息内容
-            responseMessage.content = `Error: ${error}`;
+            accumulatedContent = `Error: ${error}`;
+            responseMessage.content = accumulatedContent;
             responseMessage.isError = true;
             responseMessage.isTyping = false;
             
@@ -782,6 +816,9 @@ export function useChat() {
             
             conversations.value = updatedConversations;
             
+            // 重新排序会话列表，确保最新更新的会话在最前面
+            sortConversationsByUpdatedTime();
+            
             isLoading.value = false;
           },
           (conversationId: string, messageId: string) => {
@@ -808,7 +845,11 @@ export function useChat() {
             
             // 确保有内容
             if (!responseMessage.content.trim() || responseMessage.content === '🤖 正在思考...') {
-              responseMessage.content = 'I have processed your request. How can I help you further?';
+              accumulatedContent = 'I have processed your request. How can I help you further?';
+              responseMessage.content = accumulatedContent;
+            } else {
+              // 确保最终内容与累积内容一致
+              responseMessage.content = accumulatedContent;
             }
             
             // 最终响应式更新 - 深拷贝确保Vue检测变化
@@ -836,6 +877,9 @@ export function useChat() {
             });
             
             conversations.value = finalConversations;
+            
+            // 重新排序会话列表，确保最新更新的会话在最前面
+            sortConversationsByUpdatedTime();
             console.log('✅ 完整消息已更新，内容长度:', responseMessage.content.length);
             console.log('🆔 最终会话状态:', {
               conversationId: isNewConversation ? conversationId : originalConversationId,
@@ -886,6 +930,9 @@ export function useChat() {
         const randomResponse = responses[Math.floor(Math.random() * responses.length)];
         addMessage(randomResponse, 'assistant');
         isLoading.value = false;
+        
+        // 确保会话列表按更新时间排序
+        sortConversationsByUpdatedTime();
       }, 1000 + Math.random() * 2000);
     }
   };
